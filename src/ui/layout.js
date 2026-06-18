@@ -1,15 +1,18 @@
+import { buildTileSVG } from "../core/tileBuilder.js";
+import { LEVEL_NAMES } from "../core/difficulty.js";
+
 // ─── Screen: Landing ──────────────────────────────────────────────────────────
 
 export function renderLanding(root, { streak, totalSolved, todayResult, puzzleNumber, dateString, onStart, onStats }) {
   const solvedToday = Boolean(todayResult?.solved);
   const isNewUser = streak.current === 0 && streak.best === 0 && totalSolved === 0;
-  const heading = solvedToday ? "Nice work today!" : isNewUser ? "Welcome to PatternIQ" : getTimeGreeting();
+  const heading = solvedToday ? "Nice work today!" : isNewUser ? "Welcome to NVR Daily" : getTimeGreeting();
   const formattedDate = formatDateLong(dateString);
 
   root.innerHTML = `
     <div class="screen screen-landing">
       <div class="landing-wordmark">
-        <span class="wordmark-pattern">Pattern</span><span class="wordmark-iq">IQ</span>
+        <span class="wordmark-nvr">NVR</span><span class="wordmark-daily">Daily</span>
       </div>
 
       <div class="morph-wrap">
@@ -99,7 +102,7 @@ export function renderPuzzleShell(root, { dateString, streak }) {
             <path d="M12.5 15L7.5 10L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
-        <span class="wordmark-sm"><span class="wordmark-pattern">Pattern</span><span class="wordmark-iq">IQ</span></span>
+        <span class="wordmark-sm"><span class="wordmark-nvr">NVR</span><span class="wordmark-daily">Daily</span></span>
         <div class="header-stats">
           <span class="header-streak" title="Current streak">${streak.current > 0 ? `${streak.current}` : ""}</span>
           <span class="header-timer" data-timer>0:00</span>
@@ -139,7 +142,7 @@ export function renderPuzzleShell(root, { dateString, streak }) {
 
 // ─── Screen: Completion ───────────────────────────────────────────────────────
 
-export function renderCompletion(root, { correct, explanation, reasoningMove, elapsedMs, attempts, errors, streak, hintUsed, dateString, onShare, onHome }) {
+export function renderCompletion(root, { puzzle, correct, explanation, reasoningMove, elapsedMs, attempts, errors, streak, hintUsed, level, dateString, onShare, onHome }) {
   const timeStr = formatElapsed(elapsedMs);
   const resultClass = correct ? "result-correct" : "result-incorrect";
   const resultIcon = correct ? "✓" : "✗";
@@ -147,11 +150,13 @@ export function renderCompletion(root, { correct, explanation, reasoningMove, el
   const streakMsg = streak.current > 0
     ? `${streak.current}-day streak`
     : "Start your streak tomorrow";
+  const levelLabel = getLevelName(level);
 
   root.innerHTML = `
     <div class="screen screen-completion">
       <header class="completion-header">
-        <div class="wordmark-sm"><span class="wordmark-pattern">Pattern</span><span class="wordmark-iq">IQ</span></div>
+        <div class="wordmark-sm"><span class="wordmark-nvr">NVR</span><span class="wordmark-daily">Daily</span></div>
+        <span class="completion-level-badge">${levelLabel}</span>
       </header>
 
       <div class="completion-result ${resultClass}">
@@ -159,7 +164,7 @@ export function renderCompletion(root, { correct, explanation, reasoningMove, el
           <span class="result-icon">${resultIcon}</span>
         </div>
         <h2 class="result-label">${resultLabel}</h2>
-        <p class="result-sub">${correct ? getCorrectPhrase(errors, elapsedMs) : "The pattern is explained below."}</p>
+        <p class="result-sub">${correct ? getCorrectPhrase(errors, elapsedMs) : "Study the answer below."}</p>
       </div>
 
       <div class="completion-stats-row">
@@ -173,7 +178,7 @@ export function renderCompletion(root, { correct, explanation, reasoningMove, el
         </div>
         <div class="c-stat">
           <span class="c-stat-value">${streak.current}</span>
-          <span class="c-stat-label">${streak.current === 1 ? "day streak" : "day streak"}</span>
+          <span class="c-stat-label">day streak</span>
         </div>
       </div>
 
@@ -181,11 +186,13 @@ export function renderCompletion(root, { correct, explanation, reasoningMove, el
         <p class="explanation-heading">The rule</p>
         <p class="explanation-body">${explanation}</p>
         <div class="reasoning-move">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-            <path d="M7 1L7 13M1 7L7 13L13 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
+          <span class="reasoning-arrow">&#8594;</span>
           <span>${reasoningMove}</span>
         </div>
+      </div>
+
+      <div class="replay-section" id="replay-section">
+        <p class="replay-label">THE ANSWER</p>
       </div>
 
       ${hintUsed ? '<p class="hint-used-note">Hint used on this puzzle.</p>' : ""}
@@ -203,6 +210,12 @@ export function renderCompletion(root, { correct, explanation, reasoningMove, el
       <p class="completion-streak-msg">${streakMsg}</p>
     </div>
   `;
+
+  // Render puzzle visual replay
+  if (puzzle) {
+    const replayEl = root.querySelector("#replay-section");
+    renderPuzzleReplay(replayEl, puzzle);
+  }
 
   root.querySelector("#btn-share").addEventListener("click", async (e) => {
     e.currentTarget.textContent = "Copied!";
@@ -234,7 +247,7 @@ export function renderStats(root, { streak, completedDates, onHome }) {
           </svg>
         </button>
         <div class="header-meta">
-          <span class="wordmark-sm"><span class="wordmark-pattern">Pattern</span><span class="wordmark-iq">IQ</span></span>
+          <span class="wordmark-sm"><span class="wordmark-nvr">NVR</span><span class="wordmark-daily">Daily</span></span>
           <span class="header-level">Stats</span>
         </div>
         <div></div>
@@ -285,7 +298,7 @@ export function renderStats(root, { streak, completedDates, onHome }) {
   root.querySelector("#btn-back").addEventListener("click", onHome);
   root.querySelector("#btn-back-stats").addEventListener("click", onHome);
   root.querySelector("#btn-reset").addEventListener("click", () => {
-    if (confirm("Reset all PatternIQ data? This cannot be undone.")) {
+    if (confirm("Reset all NVR Daily data? This cannot be undone.")) {
       localStorage.removeItem("nvr-streak-data");
       localStorage.removeItem("nvr-daily-result");
       localStorage.removeItem("patteriq-level");
@@ -354,6 +367,103 @@ function getCorrectPhrase(errors, elapsedMs) {
   if (errors === 0) return "Clean solve. You found the structure.";
   if (errors === 1) return "Strong recovery. One miss, then clarity.";
   return "You stayed with it and found the answer.";
+}
+
+function getLevelName(level) {
+  return LEVEL_NAMES[level] || `Level ${level}`;
+}
+
+function renderPuzzleReplay(container, puzzle) {
+  if (!puzzle) return;
+
+  // Render the stem (sequence of tiles or matrix or analogy)
+  const stemWrap = document.createElement("div");
+  stemWrap.className = "replay-stem";
+
+  if (puzzle.family === "oddOneOut") {
+    // No separate stem for oddOneOut — options ARE the tiles
+    stemWrap.style.display = "none";
+  } else if (puzzle.stem) {
+    if (puzzle.family === "analogy") {
+      const row = document.createElement("div");
+      row.className = "replay-analogy-row";
+      const labels = ["A", "B", "C"];
+      puzzle.stem.forEach((tile, i) => {
+        if (i > 0) {
+          const sep = document.createElement("span");
+          sep.className = "replay-sep";
+          sep.textContent = i === 2 ? ":" : ":";
+          row.appendChild(sep);
+        }
+        const wrap = document.createElement("div");
+        wrap.className = "replay-tile-wrap";
+        const card = document.createElement("div");
+        card.className = "tile-card replay-tile";
+        card.innerHTML = buildTileSVG(tile);
+        const lbl = document.createElement("span");
+        lbl.className = "replay-tile-lbl";
+        lbl.textContent = labels[i];
+        wrap.appendChild(card);
+        wrap.appendChild(lbl);
+        row.appendChild(wrap);
+      });
+      stemWrap.appendChild(row);
+    } else if (puzzle.family.startsWith("matrix2x2")) {
+      const grid = document.createElement("div");
+      grid.className = "replay-matrix";
+      puzzle.stem.forEach((tile) => {
+        const card = document.createElement("div");
+        card.className = `tile-card replay-tile${tile ? "" : " missing"}`;
+        if (tile) card.innerHTML = buildTileSVG(tile);
+        grid.appendChild(card);
+      });
+      stemWrap.appendChild(grid);
+    } else {
+      // sequence or rotationMatch
+      const row = document.createElement("div");
+      row.className = "replay-sequence-row";
+      if (puzzle.target) {
+        const card = document.createElement("div");
+        card.className = "tile-card replay-tile";
+        card.innerHTML = buildTileSVG(puzzle.target);
+        row.appendChild(card);
+      } else {
+        puzzle.stem.forEach((tile) => {
+          const card = document.createElement("div");
+          card.className = "tile-card replay-tile";
+          card.innerHTML = buildTileSVG(tile);
+          row.appendChild(card);
+        });
+      }
+      stemWrap.appendChild(row);
+    }
+    container.appendChild(stemWrap);
+  }
+
+  // Render options row — highlight correct, fade others
+  const optWrap = document.createElement("div");
+  optWrap.className = "replay-options";
+  const optLabel = document.createElement("p");
+  optLabel.className = "replay-options-label";
+  optLabel.textContent = "OPTIONS";
+  optWrap.appendChild(optLabel);
+
+  const optGrid = document.createElement("div");
+  optGrid.className = "replay-option-grid";
+  puzzle.options.forEach((tile, i) => {
+    const card = document.createElement("div");
+    card.className = `tile-card replay-option-tile${i === puzzle.correctIndex ? " replay-correct" : " replay-dim"}`;
+    card.innerHTML = buildTileSVG(tile);
+    if (i === puzzle.correctIndex) {
+      const badge = document.createElement("span");
+      badge.className = "replay-correct-badge";
+      badge.textContent = "correct";
+      card.appendChild(badge);
+    }
+    optGrid.appendChild(card);
+  });
+  optWrap.appendChild(optGrid);
+  container.appendChild(optWrap);
 }
 
 function startMorphAnimation(svgEl) {

@@ -7,19 +7,19 @@ export const DIFFICULTY_TIERS = {
 };
 
 export const LEVEL_NAMES = {
-  1: "Foundation",
-  2: "Builder",
-  3: "Skilled",
-  4: "Advanced",
-  5: "Mastermind",
+  1: "Explorer",
+  2: "Chaser",
+  3: "Sharp",
+  4: "Elite",
+  5: "Legend",
 };
 
 export const LEVEL_DESCRIPTIONS = {
-  1: "One clear rule. A calm start.",
-  2: "One or two rules. Pattern sense builds.",
-  3: "Two interacting rules. Real reasoning.",
-  4: "Complex matrices and transformations.",
-  5: "Hidden rules. Layered logic. No shortcuts.",
+  1: "One rule. Warm up.",
+  2: "Two rules. Getting interesting.",
+  3: "Rules interact. Real thinking.",
+  4: "Complex logic. No shortcuts.",
+  5: "Layered, hidden, unfair. Good luck.",
 };
 
 // Map user-selected level (1–5) to puzzle difficulty (1–5).

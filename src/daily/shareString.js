@@ -4,13 +4,13 @@ import { LEVEL_NAMES } from "../core/difficulty.js";
 export function createShareString({ dateString, level, elapsedMs, attempts, errors, streak, correct }) {
   const levelName = LEVEL_NAMES[level] || `Level ${level}`;
   const trail = buildAttemptTrail(errors, correct);
-  const resultIcon = correct ? "✅" : "❌";
-  const streakLine = streak > 0 ? `Streak: ${streak} 🔥` : "Streak: 0";
+  const resultWord = correct ? "Solved" : "Missed";
+  const streakLine = streak > 0 ? `Streak: ${streak}` : "Streak: 0";
 
   return [
-    `PatternIQ · ${dateString}`,
+    `NVR Daily  ${dateString}`,
     `Level: ${levelName}`,
-    `${resultIcon}  Time: ${formatElapsed(elapsedMs)}`,
+    `${resultWord}  Time: ${formatElapsed(elapsedMs)}`,
     streakLine,
     trail,
   ].join("\n");
@@ -34,5 +34,6 @@ export async function copyShareString(text) {
 
 function buildAttemptTrail(errors, correct) {
   const misses = Math.max(0, Math.min(errors, 5));
-  return "🟥".repeat(misses) + (correct ? "🟩" : "⬛");
+  const block = (filled) => filled ? "[X]" : "[ ]";
+  return Array.from({ length: misses }, () => block(false)).concat(correct ? [block(true)] : []).join(" ");
 }

@@ -192,7 +192,7 @@ function goToPuzzle() {
       });
 
       const headerStreak = root.querySelector(".header-streak");
-      if (headerStreak) headerStreak.textContent = streakAfter.current > 0 ? `${streakAfter.current}\u{1F525}` : "";
+      if (headerStreak) headerStreak.textContent = streakAfter.current > 0 ? `${streakAfter.current}` : "";
 
       showPostSolveButton(actionsEl, { ...state, puzzle: state.puzzle }, streakAfter);
 
@@ -226,6 +226,7 @@ function goCompletion(resolvedState, streak) {
   const streakData = streak || getStreakSummary(today);
 
   renderCompletion(root, {
+    puzzle,
     correct: resolvedState.correct,
     explanation: getExplanation(puzzle),
     reasoningMove: getReasoningMove(puzzle),
@@ -234,10 +235,12 @@ function goCompletion(resolvedState, streak) {
     errors: resolvedState.errors || 0,
     streak: streakData,
     hintUsed: resolvedState.hintUsed,
+    level: DAILY_DIFFICULTY,
     dateString: today,
     onShare: async () => {
       const text = createShareString({
         dateString: today,
+        level: DAILY_DIFFICULTY,
         elapsedMs: resolvedState.elapsedMs,
         attempts: (resolvedState.errors || 0) + 1,
         errors: resolvedState.errors || 0,

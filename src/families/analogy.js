@@ -2,38 +2,38 @@ import { RNG } from "../core/rng.js";
 import { cloneTile, serializeTile } from "../core/tileBuilder.js";
 import { validatePuzzleObject } from "../core/validator.js";
 
-// Only asymmetric shapes produce a visible change under 90° rotation.
+// Only asymmetric shapes produce a visible change under rotation/reflection.
 const ROTATION_SHAPES = ["triangle", "chevron", "arrow", "L-shape"];
 
 // General shape pool for non-rotation rules.
 const SHAPES = ["circle", "square", "triangle", "diamond", "chevron", "bar"];
 
-// Rules that can run at Foundation/Builder (no rotation needed).
+// Rules for lower difficulties (no rotation needed).
 const EASY_RULES = ["fillFlip", "countUp", "strokeChange"];
-// All rules including rotation (Skilled and above).
-const ALL_RULES = ["fillFlip", "rotate90", "countUp", "strokeChange"];
+// Full rule set for difficulty 3.
+const MID_RULES = ["fillFlip", "rotate90", "countUp", "strokeChange"];
+// Harder rules including reflection (difficulty 4+).
+const HARD_RULES = ["fillFlip", "rotate90", "mirrorX", "countUp", "strokeChange", "sizeChange"];
 
 export function generate(seed, difficulty) {
   for (let attempt = 0; attempt < 60; attempt++) {
     const rng = new RNG(seed + attempt);
-    const availableRules = difficulty >= 3 ? ALL_RULES : EASY_RULES;
+    const availableRules = difficulty >= 4 ? HARD_RULES : difficulty >= 3 ? MID_RULES : EASY_RULES;
     const rule = rng.choice(availableRules);
 
-    const shapePool = rule === "rotate90" ? ROTATION_SHAPES : SHAPES;
+    const needsAsymShape = rule === "rotate90" || rule === "mirrorX";
+    const shapePool = needsAsymShape ? ROTATION_SHAPES : SHAPES;
     const shapeA = rng.choice(shapePool);
-    // Shape C must differ from A so the analogy isn't trivially obvious.
     const shapeC = rng.choice(shapePool.filter((s) => s !== shapeA));
 
-    const tileA = createBaseTile(rng, shapeA, difficulty);
+    const tileA = createBaseTile(rng, shapeA, difficulty, rule);
     const tileB = applyRule(tileA, rule);
     if (!tileB) continue;
 
-    // C uses a different shape but same structural features as A.
     const tileC = { ...cloneTile(tileA), shapeType: shapeC };
     const correctD = applyRule(tileC, rule);
     if (!correctD) continue;
 
-    // Build exactly 3 distractors for D.
     const distractors = buildDistractors(tileC, correctD, rule, rng);
     if (distractors.length < 3) continue;
 
@@ -78,12 +78,11 @@ export function validate(puzzle) {
   const computed = solve(puzzle);
   if (computed < 0 || computed !== puzzle.correctIndex) return false;
 
-  // All options must be distinct.
   const sigs = puzzle.options.map(serializeTile);
   return new Set(sigs).size === puzzle.options.length;
 }
 
-// ─── Rule application ─────────────────────────────────────────────────────────
+// ── Rule application ──────────────────────────────────────────────────────────
 
 function applyRule(tile, rule) {
   if (rule === "fillFlip") {
@@ -92,61 +91,78 @@ function applyRule(tile, rule) {
 
   if (rule === "rotate90") {
     if (!ROTATION_SHAPES.includes(tile.shapeType)) return null;
-    const nextRotation = (((tile.rotation ?? 0) + 90) % 360);
-    return { ...cloneTile(tile), rotation: nextRotation };
+    return { ...cloneTile(tile), rotation: ((tile.rotation ?? 0) + 90) % 360 };
+  }
+
+  // Horizontal reflection: toggle mirrorX symmetry.
+  if (rule === "mirrorX") {
+    if (!ROTATION_SHAPES.includes(tile.shapeType)) return null;
+    const next = cloneTile(tile);
+    next.symmetry = next.symmetry === "mirrorX" ? null : "mirrorX";
+    return next;
   }
 
   if (rule === "countUp") {
-    if (tile.count === 1) {
-      return { ...cloneTile(tile), count: 2, positions: ["w", "e"] };
-    }
-    // If already 2, rule goes down to 1 for variety.
+    if (tile.count === 1) return { ...cloneTile(tile), count: 2, positions: ["w", "e"] };
     return { ...cloneTile(tile), count: 1, positions: ["c"] };
   }
 
   if (rule === "strokeChange") {
-    const nextStroke = tile.strokeWeight <= 3 ? 5 : 3;
-    return { ...cloneTile(tile), strokeWeight: nextStroke };
+    return { ...cloneTile(tile), strokeWeight: tile.strokeWeight <= 3 ? 5 : 3 };
+  }
+
+  if (rule === "sizeChange") {
+    // Toggle between two clearly different sizes so the change is obvious.
+    return { ...cloneTile(tile), size: (tile.size ?? 20) <= 18 ? 26 : 16 };
   }
 
   return null;
 }
 
-// ─── Distractor builder ───────────────────────────────────────────────────────
+// ── Distractor builder ────────────────────────────────────────────────────────
 
 function buildDistractors(tileC, correctD, rule, rng) {
   const seen = new Set([serializeTile(correctD)]);
   const distractors = [];
 
   const candidates = [
-    // Wrong transformation: apply no change (just return C)
     () => cloneTile(tileC),
-    // Wrong fill
     () => ({ ...cloneTile(correctD), fill: !correctD.fill }),
-    // Wrong rotation
     () => {
       const r = (((correctD.rotation ?? 0) + 90) % 360);
       const t = { ...cloneTile(correctD), rotation: r };
       return serializeTile(t) !== serializeTile(correctD) ? t : null;
     },
-    // Wrong count/layout
     () => {
       if (correctD.count === 1) return { ...cloneTile(correctD), count: 2, positions: ["w", "e"] };
       if (correctD.count === 2) return { ...cloneTile(correctD), count: 1, positions: ["c"] };
       return null;
     },
-    // Wrong stroke
     () => {
       const s = correctD.strokeWeight <= 3 ? 5 : 3;
       const t = { ...cloneTile(correctD), strokeWeight: s };
       return serializeTile(t) !== serializeTile(correctD) ? t : null;
     },
-    // Wrong shape (use C's shape — "copy C without transformation")
     () => {
       if (correctD.shapeType !== tileC.shapeType) {
         return { ...cloneTile(correctD), shapeType: tileC.shapeType };
       }
       return null;
+    },
+    // For mirror rule: distractor with wrong mirror direction
+    () => {
+      if (rule === "mirrorX") {
+        const t = { ...cloneTile(correctD), symmetry: "mirrorY" };
+        return serializeTile(t) !== serializeTile(correctD) ? t : null;
+      }
+      return null;
+    },
+    // Wrong size (use original C size instead of transformed size)
+    () => {
+      const orig = tile => tile.size;
+      const mid = 20;
+      const t = { ...cloneTile(correctD), size: mid };
+      return serializeTile(t) !== serializeTile(correctD) ? t : null;
     },
   ];
 
@@ -163,19 +179,21 @@ function buildDistractors(tileC, correctD, rule, rng) {
   return distractors;
 }
 
-// ─── Tile builder ─────────────────────────────────────────────────────────────
+// ── Tile builder ──────────────────────────────────────────────────────────────
 
-function createBaseTile(rng, shapeType, difficulty) {
+function createBaseTile(rng, shapeType, difficulty, rule) {
   const count = difficulty >= 2 ? rng.choice([1, 2]) : 1;
   const rotation = difficulty >= 3 ? rng.choice([0, 90, 180, 270]) : 0;
   const strokeWeight = difficulty >= 3 ? rng.choice([3, 4, 5]) : 4;
+  // For sizeChange: start at 18 so the jump to 26 is clearly visible.
+  const size = rule === "sizeChange" ? 18 : difficulty >= 4 ? rng.choice([18, 20, 22]) : 22;
 
   return {
     shapeType,
     count,
     rotation,
     fill: rng.choice([true, false]),
-    size: 22,
+    size,
     positions: count === 1 ? ["c"] : ["w", "e"],
     strokeWeight,
     symmetry: null,

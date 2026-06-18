@@ -1,8 +1,8 @@
 const RULE_PHRASES = {
-  rotate: "rotate 90° clockwise",
-  rotate90: "rotate 90° clockwise",
-  rotate180: "rotate 180°",
-  rotate270: "rotate 270° (or 90° counter-clockwise)",
+  rotate: "rotate 90 degrees clockwise",
+  rotate90: "rotate 90 degrees clockwise",
+  rotate180: "rotate 180 degrees",
+  rotate270: "rotate 270 degrees (or 90 degrees counter-clockwise)",
   incrementCount: "add one shape per step",
   alternateFill: "alternate between solid and outline",
   movePositionClockwise: "shift the shape's position clockwise",
@@ -20,44 +20,64 @@ const RULE_PHRASES = {
 
 const REASONING_MOVES = {
   analogy: "Find what changed from A to B. Apply exactly that change to C.",
-  rotationMatch: "Strip out rotation. What shape and fill remain?",
+  rotationMatch: "Ignore direction entirely. Match shape and fill, not rotation.",
   oddOneOut: "Find what the majority share. The exception breaks that rule.",
-  sequence: "Track the change between each pair of frames. Then project it forward.",
-  matrix2x2single: "Choose a row or column where you have all the data. Find the rule.",
-  matrix2x2dual: "Row rule and column rule are independent. Satisfy both.",
+  sequence: "Track what changes between each consecutive pair. If two things change each step, both must be right in the answer.",
+  matrix2x2single: "Pick the row or column where you already have all data. Find the rule.",
+  matrix2x2dual: "Row rule and column rule are independent. Satisfy both at once.",
 };
 
 export function getExplanation(puzzle) {
   switch (puzzle.family) {
     case "analogy": {
       const ruleDesc = {
-        fillFlip: "The fill flips from solid to outline (or vice versa). The same fill-change applied to C gives you D.",
-        rotate90: "The shape rotates 90° clockwise from A to B. Apply the same 90° turn to C to get D.",
-        countUp: "The number of shapes changes from A to B. Apply that same count-change to C.",
-        strokeChange: "The stroke thickness changes from A to B. Apply that same change to C to get D.",
+        fillFlip: "The fill flips from solid to outline (or vice versa). The same change applied to C produces D. All other features stay identical.",
+        rotate90: "The shape rotates 90 degrees clockwise from A to B. Applying the same turn to C produces D. Shape, fill, and count are unchanged.",
+        mirrorX: "The shape is reflected horizontally (left becomes right) from A to B. Applying the same reflection to C produces D.",
+        countUp: "The number of shapes increases (or decreases) from A to B. Applying that same count shift to C produces D.",
+        strokeChange: "The stroke weight changes from A to B. Applying that same thickness change to C produces D. Shape and fill are unchanged.",
+        sizeChange: "The shape changes size from A to B. Applying the same size shift to C produces D.",
       };
       const rule = puzzle.metadata?.rule;
-      return ruleDesc[rule] || "One feature changes from A to B. Apply the same change to C to find D.";
+      return ruleDesc[rule] || "One feature changes from A to B. Applying the same change to C produces D.";
     }
 
     case "rotationMatch": {
       const delta = puzzle.metadata?.rotationDelta;
-      return `The tile was rotated ${delta}°. Shape, fill, count, and position are unchanged — only orientation differs. One option shows the same tile after that rotation.`;
+      return `The tile was rotated ${delta} degrees. Shape, fill, count, and position are unchanged. Only orientation differs. One option shows the same tile at that rotation.`;
     }
 
     case "oddOneOut": {
       const rule = puzzle.metadata?.rule;
-      const property = RULE_PHRASES[rule] || "a shared property";
-      return `All tiles but one share the same ${property}. The odd tile breaks that rule. The majority tells you what the rule is.`;
+      const descriptions = {
+        sharedFill: "All tiles but one share the same fill (solid or outline). The odd tile uses the opposite fill.",
+        sharedCount: "All tiles but one contain the same number of shapes. The odd tile has a different count.",
+        sharedMark: "All tiles but one carry the same internal mark. The odd tile has a different mark.",
+        sharedRotation: "All tiles but one face the same direction. Every tile shows the same shape, but one is rotated to a different angle.",
+      };
+      return descriptions[rule] || `All tiles but one share the same ${RULE_PHRASES[rule] || "property"}. The odd tile breaks that rule.`;
     }
 
     case "sequence": {
       const rule = puzzle.metadata?.rule;
+      const ruleB = puzzle.metadata?.ruleB;
+      const mode = puzzle.metadata?.mode;
+
+      if (mode === "dual" && ruleB) {
+        const ruleNames = {
+          rotate: "rotation 90 clockwise",
+          alternateFill: "fill alternation",
+          movePositionClockwise: "position shift clockwise",
+          incrementCount: "count increase",
+        };
+        return `Two rules operate at once. Each step applies ${ruleNames[rule] || rule} AND ${ruleNames[ruleB] || ruleB} simultaneously. Both must be correct in the answer.`;
+      }
+
       const descriptions = {
-        rotate: "Each tile rotates 90° clockwise. The fifth tile continues that turn.",
-        incrementCount: "Each tile adds one shape. Counting 1, 2, 3, 4 — five is next.",
-        alternateFill: "Fill alternates: solid → outline → solid. Track the position to predict the next.",
-        movePositionClockwise: "The shape steps one position clockwise each frame: N → E → S → W → N.",
+        rotate: "Each tile rotates 90 degrees clockwise. The sequence continues that turn.",
+        incrementCount: "Each tile adds one shape to the count. The sequence continues adding.",
+        alternateFill: "Fill alternates between solid and outline at each step. Track the current position in the alternation.",
+        movePositionClockwise: "The shape steps one position clockwise each frame: N, E, S, W, N...",
       };
       return descriptions[rule] || "A single rule transforms each tile into the next. Track what changes between every consecutive pair.";
     }
@@ -66,17 +86,17 @@ export function getExplanation(puzzle) {
       const rule = puzzle.metadata?.rule;
       const orientation = puzzle.metadata?.orientation;
       const dir = orientation === "row" ? "across each row" : "down each column";
-      return `The rule — ${RULE_PHRASES[rule] || rule} — applies ${dir}. The missing cell follows that same rule from its neighbour.`;
+      return `The rule (${RULE_PHRASES[rule] || rule}) applies ${dir}. The missing cell follows that same rule applied to its neighbour.`;
     }
 
     case "matrix2x2dual": {
       const rowRule = puzzle.metadata?.rowRule;
       const colRule = puzzle.metadata?.colRule;
-      return `Two rules operate simultaneously: rows follow "${RULE_PHRASES[rowRule] || rowRule}" and columns follow "${RULE_PHRASES[colRule] || colRule}". The missing cell must satisfy both.`;
+      return `Two rules operate at once. Rows follow: ${RULE_PHRASES[rowRule] || rowRule}. Columns follow: ${RULE_PHRASES[colRule] || colRule}. The missing cell must satisfy both.`;
     }
 
     default:
-      return "Track what changes between each item to identify the rule, then apply it to complete the set.";
+      return "Track what changes between each item to identify the rule, then apply it to find the answer.";
   }
 }
 
@@ -84,40 +104,48 @@ export function getHint(puzzle) {
   switch (puzzle.family) {
     case "analogy": {
       const hints = {
-        fillFlip: "Compare A and B. Is the fill solid or outline? Which one changed? Now apply that same flip to C.",
-        rotate90: "Which direction is A pointing? Which direction is B pointing? Apply the same turn to C.",
-        countUp: "How many shapes are in A? How many in B? Apply that count change to C.",
-        strokeChange: "Look at the line thickness. Did it get thicker or thinner from A to B? Apply the same change to C.",
+        fillFlip: "Compare A and B. One is solid, one is outline. Now apply that same fill change to C.",
+        rotate90: "Which direction does A face? Which direction does B face? Apply the same turn to C.",
+        mirrorX: "Does B look like a horizontal flip of A? Find the option that is a horizontal flip of C.",
+        countUp: "How many shapes are in A? How many in B? Apply that count difference to C.",
+        strokeChange: "Look at the line thickness in A versus B. Did it get heavier or lighter? Apply the same change to C.",
+        sizeChange: "Is B bigger or smaller than A? Find the option where C has changed in the same way.",
       };
       const rule = puzzle.metadata?.rule;
-      return hints[rule] || "Compare A and B carefully. Name the one thing that changed. Then look for the option that shows C with that same change.";
+      return hints[rule] || "Compare A and B. Name the single thing that changed. Then find the option where that same change has been applied to C.";
     }
 
     case "rotationMatch":
-      return "Ignore orientation entirely. Which option shares the same shape type and fill as the target?";
+      return "Ignore which way the shape is pointing. Focus only on shape type and fill. Find the option that matches those two features.";
 
     case "oddOneOut": {
       const rule = puzzle.metadata?.rule;
       const hints = {
-        sharedFill: "Look at how each tile is filled — solid or outline. Most tiles agree.",
-        sharedShape: "Focus on shape alone. What shape do most tiles use?",
+        sharedFill: "Look at how each tile is filled: solid or outline. Most tiles agree on one style.",
+        sharedShape: "Focus on shape only. What shape do most tiles use?",
         sharedCount: "Count the shapes in each tile. Most tiles have the same number.",
-        sharedMark: "Look inside each tile for a small mark — dot, line, or cross.",
+        sharedMark: "Look inside each tile for a small mark: dot, line, or cross. Most tiles share the same one.",
+        sharedRotation: "Every tile shows the same shape. Look at which direction each one is pointing. Most face the same way.",
       };
-      return hints[rule] || "Most tiles share one property. Find it, then find the one tile that doesn't have it.";
+      return hints[rule] || "Most tiles share one property. Find it, then find the one tile that does not have it.";
     }
 
-    case "sequence":
-      return "Compare only the first two frames. What changed? Confirm the same change between frames two and three, then predict frame five.";
+    case "sequence": {
+      const mode = puzzle.metadata?.mode;
+      if (mode === "dual") {
+        return "Find what changed between frames one and two. There are two things. Confirm both changes hold for every consecutive pair. Both must appear in the next frame.";
+      }
+      return "Compare only the first two frames. Name what changed. Confirm the same change between frames two and three. Then predict the next frame.";
+    }
 
     case "matrix2x2single":
-      return "Find the one row or column where you can already see all three tiles. What rule links them?";
+      return "Find the row or column where you can already see all filled tiles. What rule links them?";
 
     case "matrix2x2dual":
-      return "Start with the row rule — it's usually easier to spot. Then apply the column rule on top of it.";
+      return "Start with the row rule. Once you have that, apply the column rule on top.";
 
     default:
-      return "Start with what changes between the first two items. Then verify that the same rule applies to the next pair.";
+      return "Start with the first two items. Name what changed. Verify it holds for the next pair.";
   }
 }
 
