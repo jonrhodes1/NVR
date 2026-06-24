@@ -7,14 +7,16 @@ const SHAPES = ["circle", "square", "triangle", "diamond", "chevron"];
 
 const SINGLE_RULES = ["rotate", "incrementCount", "alternateFill", "movePositionClockwise"];
 
-// Valid dual-rule pairs — each pair must be compatible (no conflicting mutations).
-// rotate+alternateFill: shape turns AND fill flips each step.
-// rotate+movePositionClockwise: shape turns AND position steps clockwise.
-// alternateFill+movePositionClockwise: fill flips AND position steps clockwise.
+// Only one reliable dual-rule pair: rotate+alternateFill.
+// - rotate: direction cycles 0→90→180→270→0 (always 4 distinct states)
+// - alternateFill: solid/outline flips every step (always 2 distinct states)
+// Both are visually obvious and produce exactly 3 unique distractors every time.
+// incrementCount is excluded — starting at 1, four stem tiles exhaust the max (4),
+// making the 5th tile indistinguishable from the 4th.
+// movePositionClockwise is excluded from dual pairs — at size 22 the position
+// range is clamped so narrow (~11px) it becomes invisible when paired with rotation.
 const DUAL_RULE_PAIRS = [
   ["rotate", "alternateFill"],
-  ["rotate", "movePositionClockwise"],
-  ["alternateFill", "movePositionClockwise"],
 ];
 
 const MOBILE_POSITION_SETS = {
@@ -80,12 +82,9 @@ export function generate(seed, difficulty) {
 function tryGenerateDual(rng, seed, difficulty) {
   const [ruleA, ruleB] = rng.choice(DUAL_RULE_PAIRS);
 
-  // Both rules need compatible shapes/positions.
+  // rotate+alternateFill always needs an asymmetric shape.
   const needsRotShape = ruleA === "rotate" || ruleB === "rotate";
-  const needsMobilePos = ruleA === "movePositionClockwise" || ruleB === "movePositionClockwise";
-
-  const shapePool = needsRotShape ? ROTATION_SHAPES : SHAPES;
-  const base = createDualBaseTile(rng, ruleA, ruleB, difficulty, needsRotShape, needsMobilePos);
+  const base = createDualBaseTile(rng, difficulty, needsRotShape);
 
   const stem = [cloneTile(base)];
   for (let i = 1; i < 4; i++) {
@@ -262,17 +261,18 @@ function createBaseTile(rng, rule, difficulty) {
   };
 }
 
-function createDualBaseTile(rng, ruleA, ruleB, difficulty, needsRotShape, needsMobilePos) {
-  const shapePool = needsRotShape ? ROTATION_SHAPES : SHAPES;
-  const count = 1; // Single shape keeps dual changes clear
-  const posSet = needsMobilePos ? MOBILE_POSITION_SETS[1] : [["n"], ["e"], ["s"], ["w"]];
+function createDualBaseTile(rng, difficulty, needsRotShape) {
+  // For rotate+alternateFill, shapes must be closed polygons so fill is visible.
+  // Of the ROTATION_SHAPES, only triangle is both closed and asymmetric at all
+  // four 90° steps (arrow and L-shape are open paths; fill has no visual effect).
+  const shapePool = needsRotShape ? ["triangle"] : SHAPES;
   return {
     shapeType: rng.choice(shapePool),
-    count,
+    count: 1,
     rotation: rng.choice([0, 90, 180, 270]),
     fill: rng.choice([true, false]),
     size: 22,
-    positions: [...rng.choice(posSet)],
+    positions: ["c"],
     strokeWeight: 4,
     symmetry: null,
     internalMark: null,
