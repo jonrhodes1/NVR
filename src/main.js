@@ -11,12 +11,13 @@ import { createTimer } from "./ui/timer.js";
 const DAILY_DIFFICULTY = 4;
 
 const FAMILY_LABELS = {
-  analogy: "Analogy",
-  rotationMatch: "Rotation Match",
-  oddOneOut: "Odd One Out",
-  sequence: "Sequence",
+  analogy:         "Analogy",
+  rotationMatch:   "Rotation",
+  oddOneOut:       "Odd One Out",
+  sequence:        "Sequence",
   matrix2x2single: "2×2 Matrix",
-  matrix2x2dual: "2×2 Matrix",
+  matrix2x2dual:   "2×2 Matrix",
+  matrix3x3:       "3×3 Matrix",
 };
 
 const root = document.getElementById("app");
@@ -240,6 +241,7 @@ function goCompletion(resolvedState, streak) {
     onShare: async () => {
       const text = createShareString({
         dateString: today,
+        puzzleNumber: getPuzzleNumber(today),
         level: DAILY_DIFFICULTY,
         elapsedMs: resolvedState.elapsedMs,
         attempts: (resolvedState.errors || 0) + 1,

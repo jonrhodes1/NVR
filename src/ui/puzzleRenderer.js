@@ -1,29 +1,19 @@
 import { buildTileSVG } from "../core/tileBuilder.js";
 
-const FAMILY_LABELS = {
-  analogy: "Analogy",
-  rotationMatch: "Rotation Match",
-  oddOneOut: "Odd One Out",
-  sequence: "Sequence",
-  matrix2x2single: "2×2 Matrix Single Rule",
-  matrix2x2dual: "2×2 Matrix Dual Rule",
-};
-
 export function createPuzzleRenderer(stage) {
   return {
     optionButtons: [],
     render(puzzle, onSelect) {
-      // Prompt/meta are set by main.js; only populate stage here.
       stage.innerHTML = "";
       this.optionButtons = [];
 
       if (puzzle.family === "oddOneOut") {
-        stage.appendChild(createOptions(puzzle.options, onSelect, this.optionButtons, "option-grid option-grid-odd", "Select the odd tile"));
+        stage.appendChild(createOptions(puzzle.options, onSelect, this.optionButtons, "option-grid option-grid-odd"));
         return;
       }
 
       renderStem(stage, puzzle);
-      stage.appendChild(createOptions(puzzle.options, onSelect, this.optionButtons, getOptionGridClass(puzzle.family)));
+      stage.appendChild(createOptions(puzzle.options, onSelect, this.optionButtons, getOptionGridClass(puzzle)));
     },
   };
 }
@@ -40,21 +30,15 @@ function renderStem(stage, puzzle) {
   }
 
   if (puzzle.family === "analogy") {
-    const grid = document.createElement("div");
-    grid.className = "analogy-stem";
-
+    const row = document.createElement("div");
+    row.className = "analogy-stem";
     const labels = ["A", "B", "C"];
     puzzle.stem.forEach((tile, i) => {
-      if (i === 2) {
+      if (i === 1 || i === 2) {
         const sep = document.createElement("span");
         sep.className = "analogy-sep";
-        sep.textContent = "∷";
-        grid.appendChild(sep);
-      } else if (i === 1) {
-        const sep = document.createElement("span");
-        sep.className = "analogy-sep";
-        sep.textContent = ":";
-        grid.appendChild(sep);
+        sep.textContent = i === 2 ? "∷" : ":";
+        row.appendChild(sep);
       }
       const wrap = document.createElement("div");
       wrap.className = "analogy-tile-wrap";
@@ -66,15 +50,13 @@ function renderStem(stage, puzzle) {
       lbl.textContent = labels[i];
       wrap.appendChild(card);
       wrap.appendChild(lbl);
-      grid.appendChild(wrap);
+      row.appendChild(wrap);
     });
-
-    // "?" placeholder
+    // "?" placeholder for D
     const sep2 = document.createElement("span");
     sep2.className = "analogy-sep";
     sep2.textContent = ":";
-    grid.appendChild(sep2);
-
+    row.appendChild(sep2);
     const qWrap = document.createElement("div");
     qWrap.className = "analogy-tile-wrap";
     const qCard = document.createElement("div");
@@ -85,9 +67,8 @@ function renderStem(stage, puzzle) {
     qLbl.textContent = "D";
     qWrap.appendChild(qCard);
     qWrap.appendChild(qLbl);
-    grid.appendChild(qWrap);
-
-    stage.appendChild(createSection("Pattern", grid));
+    row.appendChild(qWrap);
+    stage.appendChild(createSection("Pattern", row));
     return;
   }
 
@@ -104,25 +85,35 @@ function renderStem(stage, puzzle) {
     return;
   }
 
-  if (puzzle.family.startsWith("matrix2x2")) {
+  if (puzzle.family === "matrix2x2single" || puzzle.family === "matrix2x2dual") {
     const grid = document.createElement("div");
     grid.className = "matrix-grid";
     puzzle.stem.forEach((tile) => {
       const card = document.createElement("div");
       card.className = `tile-card${tile ? "" : " missing"}`;
-      if (tile) {
-        card.innerHTML = buildTileSVG(tile);
-      }
+      if (tile) card.innerHTML = buildTileSVG(tile);
+      grid.appendChild(card);
+    });
+    stage.appendChild(createSection("Matrix", grid));
+    return;
+  }
+
+  if (puzzle.family === "matrix3x3") {
+    const grid = document.createElement("div");
+    grid.className = "matrix-3x3-grid";
+    puzzle.stem.forEach((tile) => {
+      const card = document.createElement("div");
+      card.className = `tile-card${tile ? "" : " missing"}`;
+      if (tile) card.innerHTML = buildTileSVG(tile);
       grid.appendChild(card);
     });
     stage.appendChild(createSection("Matrix", grid));
   }
 }
 
-function createOptions(options, onSelect, bucket, gridClass = "option-grid", labelText = "Options") {
+function createOptions(options, onSelect, bucket, gridClass = "option-grid option-grid-wide") {
   const grid = document.createElement("div");
   grid.className = gridClass;
-
   options.forEach((tile, index) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -134,15 +125,11 @@ function createOptions(options, onSelect, bucket, gridClass = "option-grid", lab
     grid.appendChild(button);
     bucket.push(button);
   });
-
-  return createSection(labelText, grid);
+  return createSection("Options", grid);
 }
 
-function getOptionGridClass(family) {
-  if (family === "sequence") {
-    return "option-grid option-grid-wide";
-  }
-  if (family.startsWith("matrix2x2")) {
+function getOptionGridClass(puzzle) {
+  if (puzzle.family === "matrix2x2single" || puzzle.family === "matrix2x2dual") {
     return "option-grid option-grid-square";
   }
   return "option-grid option-grid-wide";
@@ -151,11 +138,9 @@ function getOptionGridClass(family) {
 function createSection(labelText, content) {
   const wrapper = document.createElement("section");
   wrapper.className = "puzzle-section";
-
   const label = document.createElement("p");
   label.className = "section-label";
   label.textContent = labelText;
-
   wrapper.appendChild(label);
   wrapper.appendChild(content);
   return wrapper;

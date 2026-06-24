@@ -553,6 +553,15 @@ button { cursor: pointer; border: none; background: none; }
   color: var(--accent);
 }
 
+/* ── 3×3 Matrix grid ─────────────────────────────────────────────────────────── */
+.matrix-3x3-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  max-width: 280px;
+  margin: 0 auto;
+}
+
 /* ── Option Grids ────────────────────────────────────────────────────────────── */
 .option-grid          { display: grid; gap: 8px; }
 .option-grid-wide     { grid-template-columns: repeat(4, 1fr); }
@@ -864,6 +873,14 @@ button { cursor: pointer; border: none; background: none; }
   grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   max-width: 180px;
+  margin: 0 auto;
+}
+
+.replay-matrix-3x3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  max-width: 220px;
   margin: 0 auto;
 }
 

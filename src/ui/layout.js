@@ -408,7 +408,17 @@ function renderPuzzleReplay(container, puzzle) {
         row.appendChild(wrap);
       });
       stemWrap.appendChild(row);
-    } else if (puzzle.family.startsWith("matrix2x2")) {
+    } else if (puzzle.family === "matrix3x3") {
+      const grid = document.createElement("div");
+      grid.className = "replay-matrix-3x3";
+      puzzle.stem.forEach((tile) => {
+        const card = document.createElement("div");
+        card.className = `tile-card replay-tile${tile ? "" : " missing"}`;
+        if (tile) card.innerHTML = buildTileSVG(tile);
+        grid.appendChild(card);
+      });
+      stemWrap.appendChild(grid);
+  } else if (puzzle.family.startsWith("matrix2x2")) {
       const grid = document.createElement("div");
       grid.className = "replay-matrix";
       puzzle.stem.forEach((tile) => {

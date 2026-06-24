@@ -20,11 +20,12 @@ const RULE_PHRASES = {
 
 const REASONING_MOVES = {
   analogy: "Find what changed from A to B. Apply exactly that change to C.",
-  rotationMatch: "Ignore direction entirely. Match shape and fill, not rotation.",
-  oddOneOut: "Find what the majority share. The exception breaks that rule.",
+  rotationMatch: "Picture the shape spinning 90 degrees clockwise in your head. One option matches exactly.",
+  oddOneOut: "All tiles share one property. Identify what most tiles have in common, then find the exception.",
   sequence: "Track what changes between each consecutive pair. If two things change each step, both must be right in the answer.",
   matrix2x2single: "Pick the row or column where you already have all data. Find the rule.",
   matrix2x2dual: "Row rule and column rule are independent. Satisfy both at once.",
+  matrix3x3: "Find the row rule first (compare columns in row 1). Then find the column rule (compare rows in column 1). Apply both to find the missing cell.",
 };
 
 export function getExplanation(puzzle) {
@@ -95,6 +96,14 @@ export function getExplanation(puzzle) {
       return `Two rules operate at once. Rows follow: ${RULE_PHRASES[rowRule] || rowRule}. Columns follow: ${RULE_PHRASES[colRule] || colRule}. The missing cell must satisfy both.`;
     }
 
+    case "matrix3x3": {
+      const rowRule = puzzle.metadata?.rowRule;
+      const colRule = puzzle.metadata?.colRule;
+      const rowDesc = RULE_PHRASES[rowRule] || rowRule;
+      const colDesc = RULE_PHRASES[colRule] || colRule;
+      return `The matrix has two rules. Going left to right across each row: ${rowDesc}. Going top to bottom down each column: ${colDesc}. The missing cell (bottom right) must follow both rules simultaneously.`;
+    }
+
     default:
       return "Track what changes between each item to identify the rule, then apply it to find the answer.";
   }
@@ -143,6 +152,9 @@ export function getHint(puzzle) {
 
     case "matrix2x2dual":
       return "Start with the row rule. Once you have that, apply the column rule on top.";
+
+    case "matrix3x3":
+      return "Look at the top row only. What changes from cell 1 to cell 2? That is the row rule. Now look at the left column. What changes from cell 1 to cell 2? That is the column rule. Apply both to find the missing cell.";
 
     default:
       return "Start with the first two items. Name what changed. Verify it holds for the next pair.";

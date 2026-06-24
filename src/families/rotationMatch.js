@@ -1,215 +1,131 @@
+// Rotation Match: shows a target shape and asks which option is the same
+// shape rotated exactly 90° clockwise. Using a fixed 90° delta removes all
+// ambiguity — there is only ever ONE correct answer.
+//
+// Only arrow and L-shape are used because they are visually asymmetric at
+// every quarter-turn — no two rotations of these shapes look the same.
+
 import { RNG } from "../core/rng.js";
 import { cloneTile, serializeTile } from "../core/tileBuilder.js";
 import { validatePuzzleObject } from "../core/validator.js";
 
-const SHAPES = ["arrow", "triangle", "chevron", "L-shape"];
-const MARKS = [null, "dot", "bar"];
-const ROTATIONS = [0, 90, 180, 270];
-const ROTATION_DELTAS = [90, 180, 270];
+// These two shapes are the most visually distinctive under 90° rotation.
+// Triangle and chevron have ambiguous "near-symmetric" appearances at 180°.
+const SHAPES = ["arrow", "L-shape"];
+const STROKE_WEIGHTS = [4, 5, 6];
 
-// Rotation Match asks a narrower question than Exact Match:
-// which option is the same tile after rotation only.
-// Production safety here means two things:
-// 1. the target must not be rotationally ambiguous for the chosen features
-// 2. distractors must look plausible while failing the "rotation only" test
 export function generate(seed, difficulty) {
-  for (let attempt = 0; attempt < 40; attempt += 1) {
+  for (let attempt = 0; attempt < 40; attempt++) {
     const rng = new RNG(seed + attempt);
     const target = createTarget(rng, difficulty);
-    const delta = rng.choice(ROTATION_DELTAS);
-    const correct = rotateOnly(target, delta);
-    const distractors = buildDistractors(target, correct, delta, rng);
 
-    if (distractors.length !== 3) {
-      continue;
-    }
+    // Always rotate exactly 90° clockwise — unambiguous single correct answer.
+    const correct = rotateBy90(target);
 
-    const options = rng.shuffle([correct, ...distractors]);
-    const metadata = {
-      rotationDelta: delta,
-      targetSignature: rotationInvariantSignature(target),
-    };
+    const distractors = buildDistractors(target, correct, rng);
+    if (distractors.length < 3) continue;
+
+    const options = rng.shuffle([correct, ...distractors.slice(0, 3)]);
 
     const puzzle = {
       id: `rotation-${seed}`,
       family: "rotationMatch",
       difficulty,
-      prompt: "Select the option that is the same tile viewed at a different rotation.",
+      prompt: "Which option shows this shape rotated 90° clockwise?",
       stem: null,
       target: cloneTile(target),
       options,
-      correctIndex: solve({ target, options, metadata }),
-      metadata,
+      correctIndex: solve({ target, options }),
+      metadata: { rotationDelta: 90 },
     };
 
-    if (validate(puzzle)) {
-      return puzzle;
-    }
+    if (validate(puzzle)) return puzzle;
   }
 
   throw new Error(`Unable to generate rotationMatch puzzle for seed ${seed}`);
 }
 
-export function validate(puzzle) {
-  if (!validatePuzzleObject(puzzle) || !puzzle.target) {
-    return false;
-  }
-
-  const solutionIndex = solve(puzzle);
-  if (solutionIndex !== puzzle.correctIndex) {
-    return false;
-  }
-
-  const matchingOptions = puzzle.options.filter((option) => isRotationEquivalent(puzzle.target, option));
-  return matchingOptions.length === 1;
-}
-
 export function solve(puzzle) {
-  return puzzle.options.findIndex((option) => isRotationEquivalent(puzzle.target, option));
+  return puzzle.options.findIndex((opt) => isExact90CW(puzzle.target, opt));
 }
+
+export function validate(puzzle) {
+  if (!validatePuzzleObject(puzzle) || !puzzle.target) return false;
+
+  const matches = puzzle.options.filter((opt) => isExact90CW(puzzle.target, opt));
+  if (matches.length !== 1) return false;
+
+  return solve(puzzle) === puzzle.correctIndex;
+}
+
+// ── Core check ────────────────────────────────────────────────────────────────
+
+// Returns true iff `option` is exactly the target rotated 90° clockwise.
+function isExact90CW(target, option) {
+  if (!target || !option) return false;
+  if (target.shapeType !== option.shapeType) return false;
+  if (Boolean(target.fill) !== Boolean(option.fill)) return false;
+  if ((target.size ?? 20) !== (option.size ?? 20)) return false;
+  if ((target.strokeWeight ?? 4) !== (option.strokeWeight ?? 4)) return false;
+  if ((target.internalMark ?? null) !== (option.internalMark ?? null)) return false;
+  if ((target.symmetry ?? null) !== (option.symmetry ?? null)) return false;
+
+  const targetRot = normalizeRotation(target.rotation ?? 0);
+  const optRot = normalizeRotation(option.rotation ?? 0);
+  return optRot === normalizeRotation(targetRot + 90);
+}
+
+// ── Builders ──────────────────────────────────────────────────────────────────
 
 function createTarget(rng, difficulty) {
   return {
     shapeType: rng.choice(SHAPES),
     count: 1,
-    rotation: rng.choice(ROTATIONS),
+    rotation: rng.choice([0, 90, 180, 270]),
     fill: difficulty >= 3 ? rng.choice([true, false]) : false,
-    size: rng.choice(difficulty >= 2 ? [20, 22, 24] : [22, 24]),
+    size: rng.choice([20, 22, 24]),
     positions: ["c"],
-    strokeWeight: rng.choice(difficulty >= 3 ? [4, 5, 6] : [5, 6]),
+    strokeWeight: rng.choice(STROKE_WEIGHTS),
     symmetry: null,
-    internalMark: rng.choice(MARKS),
+    internalMark: difficulty >= 4 ? rng.choice([null, "dot"]) : null,
   };
 }
 
-function buildDistractors(target, correct, delta, rng) {
+function rotateBy90(tile) {
+  return { ...cloneTile(tile), rotation: normalizeRotation((tile.rotation ?? 0) + 90) };
+}
+
+function buildDistractors(target, correct, rng) {
   const seen = new Set([serializeTile(correct)]);
-  const distractors = [];
+  const out = [];
 
-  // Each distractor stays visually close to the correct answer but breaks the
-  // family rule in exactly one way: wrong angle, mirror, or one altered feature.
-  const candidates = [
-    () => wrongRotation(target, delta),
-    () => mirrored(correct),
-    () => changedMark(correct),
-    () => changedFill(correct),
-    () => changedStroke(correct),
-    () => changedShape(correct),
-  ];
-
-  for (const build of rng.shuffle(candidates)) {
-    const candidate = build();
-    if (!candidate || isRotationEquivalent(target, candidate)) {
-      continue;
-    }
-
-    const signature = serializeTile(candidate);
-    if (seen.has(signature)) {
-      continue;
-    }
-
-    seen.add(signature);
-    distractors.push(candidate);
-    if (distractors.length === 3) {
-      break;
-    }
+  function tryAdd(tile) {
+    if (!tile) return;
+    // Reject if it accidentally satisfies the 90°-CW check.
+    if (isExact90CW(target, tile)) return;
+    const sig = serializeTile(tile);
+    if (seen.has(sig)) return;
+    seen.add(sig);
+    out.push(tile);
   }
 
-  return distractors;
+  // 180° rotation of target (same shape, wrong angle — common mistake)
+  tryAdd({ ...cloneTile(target), rotation: normalizeRotation((target.rotation ?? 0) + 180) });
+  // 270° rotation
+  tryAdd({ ...cloneTile(target), rotation: normalizeRotation((target.rotation ?? 0) + 270) });
+  // Target itself (no rotation — "I forgot to rotate" trap)
+  tryAdd(cloneTile(target));
+  // Mirror of the correct answer (reflection vs rotation confusion)
+  tryAdd({ ...cloneTile(correct), symmetry: "mirrorX" });
+  // Wrong fill on the correct rotation
+  tryAdd({ ...cloneTile(correct), fill: !correct.fill });
+  // Wrong shape at correct rotation
+  const altShape = SHAPES.find((s) => s !== target.shapeType);
+  if (altShape) tryAdd({ ...cloneTile(correct), shapeType: altShape });
+
+  return rng.shuffle(out).slice(0, 3);
 }
 
-function rotateOnly(tile, delta) {
-  return {
-    ...cloneTile(tile),
-    rotation: (tile.rotation + delta) % 360,
-    symmetry: null,
-  };
-}
-
-function wrongRotation(target, correctDelta) {
-  const alternative = ROTATION_DELTAS.find((delta) => delta !== correctDelta);
-  return alternative === undefined ? null : rotateOnly(target, alternative);
-}
-
-function mirrored(tile) {
-  return {
-    ...cloneTile(tile),
-    symmetry: "mirrorX",
-  };
-}
-
-function changedMark(tile) {
-  const alternatives = MARKS.filter((mark) => mark !== tile.internalMark);
-  return alternatives.length ? { ...cloneTile(tile), internalMark: alternatives[0] } : null;
-}
-
-function changedFill(tile) {
-  return { ...cloneTile(tile), fill: !tile.fill };
-}
-
-function changedStroke(tile) {
-  const nextStroke = tile.strokeWeight >= 6 ? 4 : 6;
-  return nextStroke === tile.strokeWeight ? null : { ...cloneTile(tile), strokeWeight: nextStroke };
-}
-
-function changedShape(tile) {
-  const alternatives = SHAPES.filter((shapeType) => shapeType !== tile.shapeType);
-  return alternatives.length ? { ...cloneTile(tile), shapeType: alternatives[0] } : null;
-}
-
-function isRotationEquivalent(target, option) {
-  if (!target || !option) {
-    return false;
-  }
-
-  if (target.symmetry || option.symmetry) {
-    return false;
-  }
-
-  if (target.shapeType !== option.shapeType) {
-    return false;
-  }
-
-  if ((target.count ?? 1) !== (option.count ?? 1)) {
-    return false;
-  }
-
-  if (Boolean(target.fill) !== Boolean(option.fill)) {
-    return false;
-  }
-
-  if ((target.size ?? 20) !== (option.size ?? 20)) {
-    return false;
-  }
-
-  if ((target.strokeWeight ?? 4) !== (option.strokeWeight ?? 4)) {
-    return false;
-  }
-
-  if ((target.internalMark ?? null) !== (option.internalMark ?? null)) {
-    return false;
-  }
-
-  if (JSON.stringify(target.positions ?? []) !== JSON.stringify(option.positions ?? [])) {
-    return false;
-  }
-
-  return normalizeRotation(target.rotation) !== normalizeRotation(option.rotation);
-}
-
-function rotationInvariantSignature(tile) {
-  return JSON.stringify({
-    shapeType: tile.shapeType,
-    count: tile.count ?? 1,
-    fill: Boolean(tile.fill),
-    size: tile.size ?? 20,
-    positions: tile.positions ?? ["c"],
-    strokeWeight: tile.strokeWeight ?? 4,
-    internalMark: tile.internalMark ?? null,
-    symmetry: tile.symmetry ?? null,
-  });
-}
-
-function normalizeRotation(value) {
-  return ((value % 360) + 360) % 360;
+function normalizeRotation(v) {
+  return ((v % 360) + 360) % 360;
 }
